@@ -1,0 +1,88 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Meus Estudos</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f7;--card:#fff;--ink:#16233b;--ac:#2447b8;--ok:#1d8a5b}
+@media(prefers-color-scheme:dark){:root{--bg:#101725;--card:#1b2538;--ink:#e8edf7;--ac:#8ba6ff;--ok:#5fd39d}}
+body{margin:0 auto;max-width:720px;padding:16px 16px 96px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui}
+.c{background:var(--card);border-radius:10px;padding:12px;margin:8px 0;border-left:6px solid var(--ac);overflow-wrap:anywhere;white-space:pre-wrap}
+button,input,textarea,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--ac);border-radius:8px;padding:8px;margin:3px}
+input,textarea{box-sizing:border-box;width:100%}input[type=checkbox]{width:auto}progress{width:100%;accent-color:var(--ok)}
+.fab{position:fixed;right:20px;bottom:20px;width:60px;height:60px;border-radius:50%;background:var(--ac);color:var(--bg);font-size:32px}
+a{color:var(--ac)}
+</style></head><body><main id="m"></main><script>
+const API='COLE_AQUI_A_URL_DO_APPS_SCRIPT';
+const UPDATE='https://drive.google.com/file/d/1GDW06rHQXUx8ISxgq0TCDP-hKrO4me-8/view?usp=drive_link';
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let S=JSON.parse(localStorage.s||'null'),D=[],V=['home'],hidden=false;
+const m=document.getElementById('m'),$=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>crypto.randomUUID(),kids=(p,k)=>D.filter(o=>o.parent===p&&o.kind===k),get=id=>D.find(o=>o.id===id);
+const btn=(label,call)=>`<button onclick="${call}">${label}</button>`;
+async function api(action,x={}){
+ const r=await(await fetch(API,{method:'POST',body:JSON.stringify({action,...S,...x})})).json();
+ if(!r.ok){if(r.error==='Sessão expirada')logout();throw Error(r.error)}return r.data}
+onunhandledrejection=e=>alert(e.reason.message);
+async function load(){D=await api('list');draw()}
+function go(...v){V=v;draw();scrollTo(0,0)}
+function logout(){localStorage.removeItem('s');S=null;D=[];go('home')}
+async function login(){const user=$('u').value.trim().toLowerCase();S={user};
+ try{const r=await api('login',{pass:$('p').value});S={user,token:r.token};localStorage.s=JSON.stringify(S);await load()}catch(e){S=null;alert(e.message)}}
+async function save(...items){await api('save',{items});await load()}
+async function del(id,back){if(!confirm('Excluir definitivamente?'))return;await api('del',{id});V=back?[back[0],back[1]]:V;await load()}
+function edit(id,field){const o=get(id),v=prompt('Editar',o[field]);if(v?.trim())save({...o,[field]:v.trim()})}
+function flag(id,f){const o=get(id);save({...o,[f]:!o[f]})}
+function addTopic(c){const s=prompt('Matéria');if(!s)return;const n=prompt('Tópico');if(n)save({id:uid(),kind:'t',parent:c,subject:s.trim(),name:n.trim()})}
+function newContest(){const n=prompt('Nome do concurso');if(n)save({id:uid(),kind:'c',name:n.trim()})}
+function parse(text){
+ const i=text.search(/CONTE[ÚU]DOS? PROGRAM[ÁA]TICOS?|OBJETOS DE AVALIA[ÇC][ÃA]O/);if(i>=0)text=text.slice(i);
+ const s=text.replace(/\r/g,'')
+  .replace(/([A-ZÀ-Ú][A-ZÀ-Ú \-\/]{3,70}):/g,'\n§$1\n')
+  .replace(/^[ \t]*([A-ZÀ-Ú][A-ZÀ-Ú \-\/]{3,70})[ \t]*$/gm,'§$1')
+  .replace(/(^|[.;:]\s+|\n)(\d{1,2}(?:\.\d{1,2})*)[.)]?\s+(?=[A-ZÀ-Ú])/g,'$1\n¤$2 ');
+ const clean=x=>x.replace(/\s+/g,' ').trim(),res=[];
+ s.split(/(?=[§¤])/).forEach(p=>{
+  if(p[0]==='§'){const [h,...r]=p.slice(1).split('\n');res.push('# '+clean(h));
+   r.join(' ').split(/[.;]\s+/).map(clean).filter(x=>x.length>3).forEach(x=>res.push(x))}
+  else if(p[0]==='¤')res.push(clean(p.slice(1)))});
+ return res.join('\n')}
+async function readPdf(file){
+ const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;let t='';
+ for(let i=1;i<=doc.numPages;i++){const c=await(await doc.getPage(i)).getTextContent();t+=c.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('')+'\n'}
+ $('ed').value=t}
+function identify(){$('rev').value=parse($('ed').value);if(!$('rev').value)alert('Nada identificado. Digite: # Matéria e um tópico por linha')}
+async function importTopics(c){let subject='Geral';const items=[];
+ $('rev').value.split('\n').map(l=>l.trim()).filter(Boolean).forEach(l=>{if(l[0]==='#')subject=l.slice(1).trim();else items.push({id:uid(),kind:'t',parent:c,subject,name:l})});
+ if(items.length)await save(...items)}
+function addNote(t){const type=$('type').value,v=$('val').value.trim();if(!v)return;
+ if(type==='Link'&&!/^https?:\/\//i.test(v))return alert('O link deve começar com http');
+ save({id:uid(),kind:'i',parent:t,type,text:v})}
+function upload(t,f){if(!f)return;if(f.size>8e6)return alert('Máximo de 8 MB');
+ const r=new FileReader();r.onload=async()=>{try{const x=await api('upload',{name:f.name,mime:f.type,data:r.result.split(',')[1]});
+ await save({id:uid(),kind:'i',parent:t,type:f.type==='application/pdf'?'PDF':'Foto',text:f.name,url:x.url})}catch(e){alert(e.message)}};r.readAsDataURL(f)}
+function newUser(){const name=prompt('Novo usuário (minúsculas)');if(!name)return;const pass=prompt('Senha');if(pass)api('newUser',{name,pass}).then(()=>alert('Usuário criado'))}
+function password(){const pass=prompt('Nova senha');if(pass)api('password',{pass}).then(()=>{alert('Senha alterada. Entre novamente');logout()})}
+function draw(){
+ if(!S?.token){m.innerHTML=`<h1>Meus Estudos</h1><input id="u" placeholder="Usuário"><input id="p" type="password" placeholder="Senha">${btn('Entrar','login()')}`;return}
+ const [page,id]=V,o=get(id);let h='';
+ if(page==='home'){
+  h=`<h1>Meus concursos</h1>${btn('Configurações',"go('config')")}`;
+  D.filter(x=>x.kind==='c').forEach(c=>{const t=kids(c.id,'t').filter(x=>!x.hidden),n=t.filter(x=>x.done).length;
+   h+=`<div class="c" onclick="go('c','${c.id}')"><b>${esc(c.name)}</b><br>${n} de ${t.length} tópicos estudados<progress value="${n}" max="${t.length||1}"></progress></div>`});
+  h+='<button class="fab" aria-label="Novo concurso" onclick="newContest()">+</button>';
+ }else if(page==='config'){
+  h=`${btn('Voltar',"go('home')")}<h1>Configurações</h1>${btn('Atualizar aplicativo','window.open(UPDATE)')}${btn('Alterar senha','password()')}${S.user==='admin'?btn('Criar novo usuário','newUser()'):''}${btn('Sair','logout()')}`;
+ }else if(page==='c'&&o){
+  h=`${btn('Voltar',"go('home')")}<h1>${esc(o.name)}</h1>${btn('Renomear',`edit('${id}','name')`)}${btn('Excluir',`del('${id}',['home'])`)}${btn('Adicionar tópico',`addTopic('${id}')`)}${btn(hidden?'Esconder ocultos':'Mostrar ocultos','hidden=!hidden;draw()')}
+  <details><summary>Importar edital</summary><input type="file" accept="application/pdf" onchange="readPdf(this.files[0])"><textarea id="ed" rows="6" placeholder="Ou cole o conteúdo programático"></textarea>${btn('Identificar tópicos','identify()')}<textarea id="rev" rows="10" placeholder="Revise aqui: # Matéria e um tópico por linha"></textarea>${btn('Salvar tópicos',`importTopics('${id}')`)}</details>`;
+  const g={};kids(id,'t').filter(t=>hidden||!t.hidden).forEach(t=>(g[t.subject]??=[]).push(t));
+  for(const s in g)h+=`<h2>${esc(s)}</h2>`+g[s].map(t=>`<div class="c" onclick="go('t','${t.id}')">${t.done?'✅ ':''}${esc(t.name)}${t.hidden?' (oculto)':''}</div>`).join('');
+ }else if(page==='t'&&o){
+  h=`${btn('Voltar',`go('c','${o.parent}')`)}<h2>${esc(o.name)}</h2><p>${esc(o.subject)}</p><label><input type="checkbox" ${o.done?'checked':''} onchange="flag('${id}','done')"> Estudado</label><br>
+  ${btn('Editar tópico',`edit('${id}','name')`)}${btn('Editar matéria',`edit('${id}','subject')`)}${btn(o.hidden?'Reexibir':'Ocultar',`flag('${id}','hidden')`)}${btn('Excluir',`del('${id}',['c','${o.parent}'])`)}
+  <div><select id="type"><option>Comentário</option><option>Texto</option><option>Link</option></select><textarea id="val" rows="3" placeholder="Anotação ou link de vídeo"></textarea>${btn('Salvar anotação',`addNote('${id}')`)}<br>Foto ou PDF: <input type="file" accept="image/*,application/pdf" onchange="upload('${id}',this.files[0])"></div>`;
+  kids(id,'i').forEach(i=>{const url=i.url||(i.type==='Link'?i.text:'');
+   h+=`<div class="c"><b>${esc(i.type)}</b>\n${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(i.text)}</a>`:esc(i.text)}\n${url?'':btn('Editar',`edit('${i.id}','text')`)}${btn('Excluir',`del('${i.id}')`)}</div>`});
+ }
+ m.innerHTML=h}
+draw();if(S)load();
+</script></body></html>
